@@ -1,0 +1,148 @@
+---------Codigo de arduino-----------
+
+#include <SoftwareSerial.h>
+#include <TinyGPS++.h>
+
+SoftwareSerial gpsSerial(4, 3); // RX, TX
+TinyGPSPlus gps;
+
+void setup() {
+  Serial.begin(9600);
+  gpsSerial.begin(9600);
+}
+
+void loop() {
+  while (gpsSerial.available()) {
+    gps.encode(gpsSerial.read());
+
+    if (gps.location.isUpdated()) {
+      Serial.print(gps.location.lat(), 6);
+      Serial.print(",");
+      Serial.print(gps.location.lng(), 6);
+      Serial.print(",");
+      Serial.println(gps.altitude.meters());
+    }
+  }
+}
+
+
+----------Codigo para la conexion de MATLAB-----------------
+
+gps = serialport("COM3", 9600);
+configureTerminator(gps, "LF");
+flush(gps);
+
+latitude = [];
+longitude = [];
+altitude = [];
+
+figure
+geoplot(0,0)
+hold on
+title('Trayectoria GPS en tiempo real')
+
+while true
+    line = readline(gps);
+    data = split(line, ",");
+
+    lat = str2double(data(1));
+    lon = str2double(data(2));
+    alt = str2double(data(3));
+
+    latitude(end+1) = lat;
+    longitude(end+1) = lon;
+    altitude(end+1) = alt;
+
+    geoplot(latitude, longitude, '-b', 'LineWidth', 2)
+    drawnow
+
+-------------Codigo para la implementacion de la GEOCERCA------------
+
+#include <SoftwareSerial.h>
+#include <TinyGPS++.h>
+
+SoftwareSerial gpsSerial(4, 3); // RX, TX
+TinyGPSPlus gps;
+
+#define LED 13
+
+// ----- CENTRO DE GEOCERCA -----
+#define CENTER_LAT 21.1526
+#define CENTER_LON -101.7116
+
+// ----- RADIO EN METROS -----
+#define RADIUS 3
+
+
+// ---------- FUNCIÓN DISTANCIA ----------
+double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
+
+  double R = 6371000.0;
+
+  double dLat = radians(lat2 - lat1);
+  double dLon = radians(lon2 - lon1);
+
+  lat1 = radians(lat1);
+  lat2 = radians(lat2);
+
+  double a = sin(dLat/2)*sin(dLat/2) +
+             sin(dLon/2)*sin(dLon/2)*cos(lat1)*cos(lat2);
+
+  double c = 2 * atan2(sqrt(a), sqrt(1-a));
+
+  return R * c;
+}
+
+
+// ---------- SETUP ----------
+void setup() {
+  Serial.begin(9600);
+  gpsSerial.begin(9600);
+
+  pinMode(LED, OUTPUT);
+
+  Serial.println("Sistema de Geocerca iniciado...");
+}
+
+
+// ---------- LOOP ----------
+void loop() {
+
+  while (gpsSerial.available()) {
+
+    gps.encode(gpsSerial.read());
+
+    if (gps.location.isUpdated()) {
+
+      double lat = gps.location.lat();
+      double lon = gps.location.lng();
+
+      double dist = distanceMeters(lat, lon, CENTER_LAT, CENTER_LON);
+
+      Serial.print("Lat: ");
+      Serial.print(lat, 6);
+
+      Serial.print("  Lon: ");
+      Serial.print(lon, 6);
+
+      Serial.print("  Distancia: ");
+      Serial.print(dist);
+      Serial.println(" m");
+
+      // ---- GEOCERCA ----
+      if (dist > RADIUS) {
+        digitalWrite(LED, HIGH);
+        Serial.println("FUERA DE LA ZONA");
+      }
+      else {
+        digitalWrite(LED, LOW);
+        Serial.println("Dentro de zona");
+      }
+
+      Serial.println("-------------------");
+    }
+  }
+}
+
+
+end
